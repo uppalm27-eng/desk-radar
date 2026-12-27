@@ -1,3 +1,8 @@
+-- Copyright (C) 2026 uppalm27-eng
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- A hobby project for personal and experimental use. Not intended for commercial use, and not for navigation.
+-- Provided as is, without warranty. See LICENSE and DISCLAIMER.md at https://github.com/uppalm27-eng/desk-radar
+
 -- Asks the free ADS-B feeds for aircraft and merges the answers.
 local http = require("socket.http")
 local ltn12 = require("ltn12")
