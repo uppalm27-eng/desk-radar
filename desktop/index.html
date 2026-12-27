@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Desk radar</title>
+<meta name="claude:search" content="A round desk radar that shows aircraft around any airport, with a rotating sweep, range rings, towns, coastlines and flight details. Pick a place, change the range, click a plane. Shows live ADS-B traffic when installed as a desktop app and simulated traffic in a browser. Also: flight tracker, plane radar, aviation gadget.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions":["full-access","overlay"]}</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
+<style>
+:root{color-scheme:dark;--desk:#3d2317;--deep:#28150d;--ink:#fbeee2;--soft:#d9b9a3;--glow:#7df0cf;--pick:#ffd84a;--line:#6b4431}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--desk);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;border:1px solid var(--line);background:var(--deep);border-radius:10px;padding:0 14px;cursor:pointer}
+button:hover{border-color:var(--soft)}
+button[aria-pressed=true]{background:var(--glow);border-color:var(--glow);color:#0a2b2a;font-weight:600}
+:focus-visible{outline:3px solid var(--pick);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 360px;min-height:100vh}
+#desk{display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 22% 8%,#8a5534 0,#5a3521 32%,var(--desk) 68%)}
+#unit{position:relative;width:min(100%,calc(100vh - 84px),900px)}
+#bezel{position:relative;z-index:1;aspect-ratio:1;border-radius:50%;padding:4.2%;background:radial-gradient(circle at 34% 22%,#4a4644,#1b1817 58%,#0c0a0a);box-shadow:0 34px 50px -18px #0009,inset 0 0 0 2px #5c5653,inset 0 0 0 1.6vmin #1d1a19}
+#dial{display:block;width:100%;height:100%;border-radius:50%;cursor:crosshair;touch-action:manipulation}
+.foot{position:absolute;bottom:-3.5%;width:7%;height:15%;background:#151211;border-radius:3px}
+.foot.l{left:17%;transform:rotate(28deg)}.foot.r{right:17%;transform:rotate(-28deg)}
+#dock{display:none}
+.float,.float body{background:transparent}
+.float main{display:block;min-height:0}
+.float #panel,.float .foot{display:none}
+.float #desk{padding:8px;background:none;height:100vh}
+.float #unit{width:min(100vw,100vh);padding:8px}
+.float #bezel{box-shadow:none;app-region:drag}
+.float #dial{app-region:no-drag}
+.float #dock{display:block;position:absolute;z-index:2;left:50%;bottom:9%;translate:-50%;opacity:0;app-region:no-drag}
+.float #unit:hover #dock,.float #dock:focus-visible{opacity:1}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}#desk{padding:16px 16px 40px}#unit{width:min(100%,560px)}}
+</style>
+<main>
+<section id="desk" aria-label="Radar">
+  <div id="unit">
+    <i class="foot l"></i><i class="foot r"></i>
+    <div id="bezel"><canvas id="dial" role="img" aria-label="Radar scope of nearby aircraft. The same aircraft are listed under Closest."></canvas></div>
+    <button id="dock">Back to full window</button>
+  </div>
+</section>
+<style>
+#panel{background:var(--deep);padding:24px 22px;display:flex;flex-direction:column;gap:20px;max-height:100vh;overflow-y:auto}
+h1{font:600 34px/1.05 "Barlow Semi Condensed",Barlow,sans-serif;margin:0 0 6px}
+h2{font:600 17px/1.2 Barlow,sans-serif;margin:0 0 8px}
+p{margin:0}
+#state{color:var(--soft);font-size:15px}
+#state b{color:var(--pick);font-weight:600}
+#state.live b{color:var(--glow)}
+#go{width:100%;margin-top:12px;background:var(--pick);border-color:var(--pick);color:#2a1a05;font-weight:600}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1}
+#find{position:relative}
+#find label{display:block;font-weight:600;margin-bottom:8px}
+#q{width:100%;height:46px;border-radius:10px;border:1px solid var(--line);background:var(--desk);padding:0 14px}
+#q::placeholder{color:var(--soft)}
+#hits{position:absolute;z-index:5;left:0;right:0;top:100%;margin-top:4px;background:#4d2d1e;border-radius:10px;overflow:hidden;box-shadow:0 14px 30px #0008}
+#hits button{display:block;width:100%;border:0;border-radius:0;background:none;text-align:start;padding:8px 14px}
+#hits button:hover,#hits button:focus{background:#6b4431}
+#who{font:600 28px/1.1 "Barlow Semi Condensed",sans-serif;color:var(--pick)}
+#kind{color:var(--soft);min-height:1.45em}
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;margin:12px 0 0}
+dt{color:var(--soft);font-size:14px}dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+#list{display:grid;gap:2px}
+#list button{display:grid;grid-template-columns:minmax(0,1fr) auto 76px;gap:10px;align-items:center;border:0;padding:0 10px;margin:0 -10px;background:none;text-align:start;font-variant-numeric:tabular-nums}
+#list button:hover{background:var(--desk)}
+#list span{color:var(--soft);font-size:15px;text-align:end}
+#list button[aria-pressed=true]{background:var(--pick);color:#2a1a05}#list [aria-pressed=true] span{color:#2a1a05}
+#panel small{font-size:13px;color:var(--soft)}a{color:var(--glow)}
+@media(max-width:860px){#panel{max-height:none}}
+</style>
+<aside id="panel">
+  <header>
+    <h1 id="place">Desk radar</h1>
+    <p id="state" role="status">Loading the map</p>
+    <button id="go" hidden>Go live</button>
+  </header>
+  <div id="find">
+    <label for="q">Centre on</label>
+    <input id="q" type="search" autocomplete="off" placeholder="City, airport code, or lat, lon">
+    <div id="hits" hidden></div>
+    <div class="row" style="margin-top:8px"><button id="home" hidden>My place</button><button id="keep">Save as my place</button></div>
+  </div>
+  <div>
+    <h2>Range in nautical miles</h2>
+    <div class="row" id="ranges"></div>
+  </div>
+  <div class="row">
+    <button id="tMap" aria-pressed="true">Map</button><button id="tSweep" aria-pressed="true">Sweep</button><button id="tFloat" hidden>Float</button><button id="tFull">Full screen</button>
+  </div>
+  <section>
+    <p id="who">No aircraft picked</p><p id="kind">Click a plane on the scope</p>
+    <dl id="facts"></dl>
+  </section>
+  <section><h2>Closest</h2><div id="list"></div></section>
+  <small>Live positions from volunteer receivers: <a href="https://adsb.lol">adsb.lol</a>, <a href="https://adsb.fi">adsb.fi</a>, <a href="https://airplanes.live">airplanes.live</a> and <a href="https://opensky-network.org">OpenSky</a>, for personal use. Not for navigation.</small>
+</aside>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i), RAD=Math.PI/180, TAU=Math.PI*2;
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('radar.'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('radar.'+k,JSON.stringify(v))}catch{}}};
+const HOME={name:'Delhi',lat:28.614,lon:77.209};
+let here=store.get('home',HOME);
+let range=store.get('range',50), showMap=store.get('map',true), sweep=store.get('sweep',!matchMedia('(prefers-reduced-motion:reduce)').matches);
+let places={airports:[],cities:[],coast:[]}, planes=new Map(), picked=null, mode='demo', desktop=null, lastOk=0, epoch=0;
+
+// ---------- Geometry (nautical miles, azimuthal equidistant around the centre) ----------
+function toXY(lat,lon){
+  const a=here.lat*RAD,b=lat*RAD,d=(lon-here.lon)*RAD;
+  const c=Math.acos(Math.min(1,Math.max(-1,Math.sin(a)*Math.sin(b)+Math.cos(a)*Math.cos(b)*Math.cos(d))));
+  const k=(c<1e-7?1:c/Math.sin(c))*3440.065;
+  return[k*Math.cos(b)*Math.sin(d),k*(Math.cos(a)*Math.sin(b)-Math.sin(a)*Math.cos(b)*Math.cos(d))];
+}
+const move=(lat,lon,trk,nm)=>[lat+nm*Math.cos(trk*RAD)/60,lon+nm*Math.sin(trk*RAD)/(60*Math.max(.05,Math.cos(lat*RAD)))];
+
+// ---------- Aircraft ----------
+function ingest(ac){
+  const now=Date.now();
+  for(const a of ac){
+    if(!a||!a.hex||!Number.isFinite(a.lat)||!Number.isFinite(a.lon))continue;
+    const old=planes.get(a.hex), at=now-(+a.seen_pos||0)*1000, ttl=a.ttl||45000;
+    if(now-at>ttl||(old&&old.at>at+500))continue; // another feed already has a newer position
+    const trail=old?.trail||[];
+    const end=trail[trail.length-1];
+    if(!end||Math.abs(end[0]-a.lat)+Math.abs(end[1]-a.lon)>.004)trail.push([a.lat,a.lon]);
+    if(trail.length>80)trail.shift();
+    planes.set(a.hex,{hex:a.hex,call:String(a.flight||a.r||a.hex).trim()||a.hex,reg:a.r||old?.reg||'',type:a.t||old?.type||'',desc:a.desc||old?.desc||'',ttl,
+      ground:a.alt_baro==='ground',alt:+a.alt_baro||+a.alt_geom||0,gs:+a.gs||0,trk:Number(a.track??a.true_heading??0)||0,vs:+a.baro_rate||+a.geom_rate||0,
+      lat:a.lat,lon:a.lon,at,seen:now,trail});
+  }
+}
+function track(now){ // positions right now, carried forward along each heading between updates
+  const out=[];
+  for(const p of planes.values()){
+    if(now-p.at>p.ttl+30000){planes.delete(p.hex);if(picked===p.hex)picked=null;continue}
+    const s=p.ground?0:Math.min(150,Math.max(0,(now-p.at)/1000));
+    [p.la,p.lo]=move(p.lat,p.lon,p.trk,p.gs*s/3600);
+    [p.x,p.y]=toXY(p.la,p.lo);p.nm=Math.hypot(p.x,p.y);
+    if(p.nm<=range)out.push(p);
+  }
+  return out.sort((a,b)=>a.nm-b.nm);
+}
+
+// ---------- Simulated traffic ----------
+let sim=[];
+const R=(a,b)=>a+Math.random()*(b-a), one=a=>a[Math.random()*a.length|0];
+function spawnSim(first){
+  const kind=one(['in','out','over','over']), brg=R(0,360), far=range*1.05, h='sim'+Math.random().toString(36).slice(2,8);
+  let d=first?R(.08,.95)*range:kind==='out'?.5:far, trk=kind==='in'?brg+180:kind==='out'?brg:brg+180+R(-55,55);
+  const[lat,lon]=move(here.lat,here.lon,brg,d);
+  return{hex:h,flight:'SIM'+(R(100,999)|0),t:one(['A20N','A21N','B738','B77W','B788','AT76','A359']),desc:'Simulated aircraft',kind,lat,lon,track:(trk+720)%360,cruise:R(300,400)*100,gs:kind==='over'?R(430,490):300,alt_baro:0,baro_rate:0,seen_pos:0};
+}
+function stepSim(dt){
+  while(sim.length<18)sim.push(spawnSim(planes.size===0));
+  sim=sim.filter(a=>{
+    [a.lat,a.lon]=move(a.lat,a.lon,a.track,a.gs*dt/3600);
+    const[x,y]=toXY(a.lat,a.lon),d=Math.hypot(x,y);
+    if(a.kind==='over'){a.alt_baro=Math.round(a.cruise/1000)*1000}
+    else{a.alt_baro=Math.round(Math.min(a.cruise,800+d*300)/25)*25;a.gs=Math.min(450,150+d*4);a.baro_rate=a.alt_baro>=a.cruise-50?0:a.kind==='in'?-1200:1900}
+    const keep=d<range*1.1&&!(a.kind==='in'&&d<.8);
+    if(!keep)planes.delete(a.hex);
+    return keep;
+  });
+  ingest(sim);
+}
+
+// ---------- Live traffic (only inside the installed desktop app) ----------
+const box=(a,b,r)=>{const y=r/60,x=y/Math.max(.1,Math.cos(a*RAD));return[a-y,b-x,a+y,b+x].map(v=>v.toFixed(3))};
+const num=v=>typeof v==='number'?v:0;
+const openSky=j=>(j.states||[]).filter(s=>s[3]).map(s=>({hex:s[0],flight:s[1],lat:s[6],lon:s[5],alt_baro:s[8]?'ground':Math.round(num(s[7]??s[13])*3.28084/25)*25,gs:num(s[9])*1.94384,track:num(s[10]),baro_rate:Math.round(num(s[11])*196.85/64)*64,seen_pos:Math.max(0,Date.now()/1000-s[3]),ttl:150000}));
+// Every feed is asked separately and the answers are merged by aircraft address. OpenSky allows few requests a day, so it is asked less often.
+const feeds=[
+  {name:'adsb.lol',every:5000,url:(a,b,r)=>`https://api.adsb.lol/v2/lat/${a}/lon/${b}/dist/${r}`},
+  {name:'adsb.fi',every:5000,url:(a,b,r)=>`https://opendata.adsb.fi/api/v3/lat/${a}/lon/${b}/dist/${r}`},
+  {name:'airplanes.live',every:6000,url:(a,b,r)=>`https://api.airplanes.live/v2/point/${a}/${b}/${r}`},
+  {name:'OpenSky',every:90000,url:(a,b,r)=>{const[s,w,n,e]=box(+a,+b,r);return`https://opensky-network.org/api/states/all?lamin=${s}&lomin=${w}&lamax=${n}&lomax=${e}`},read:openSky}];
+function curl(prog,url){
+  return new Promise((ok,no)=>{
+    let out='',err='';
+    const p=desktop.childProcess.spawn(prog,['-sS','-L','-m','12','-w','\n%{http_code}',url]);
+    p.stdout.on('data',c=>out+=c);p.stderr.on('data',c=>err+=c);
+    p.on('error',no);
+    p.on('close',code=>{
+      if(code)return no(new Error(err.trim()||'curl stopped with code '+code));
+      const i=out.lastIndexOf('\n'),status=out.slice(i+1).trim();
+      if(status!=='200')return no(new Error('the server answered '+status));
+      try{ok(JSON.parse(out.slice(0,i)))}catch{no(new Error('the reply was not readable'))}
+    });
+  });
+}
+async function live(){
+  const ok=await desktop.permissions.request(['full-access']);
+  if(ok['full-access']!=='granted'){mode='demo';reset();say('because permission was not given.');$('go').hidden=false;return}
+  const prog=(await desktop.os.platform())==='win32'?'curl.exe':'curl';
+  feeds.forEach(f=>poll(f,prog));
+}
+async function poll(f,prog){
+  let fails=0;
+  while(mode==='live'){
+    const e=epoch,start=Date.now();
+    try{
+      const j=await curl(prog,f.url(here.lat.toFixed(4),here.lon.toFixed(4),Math.min(250,Math.ceil(range*1.1))));
+      if(e===epoch){const ac=f.read?f.read(j):j.ac||j.aircraft||[];ingest(ac);f.count=ac.filter(a=>Number.isFinite(a.lat)&&Number.isFinite(a.lon)&&Math.hypot(...toXY(a.lat,a.lon))<=range).length;f.err='';fails=0;lastOk=Date.now()}
+    }catch(x){fails++;if(e===epoch){f.count=null;f.err=x.message.slice(0,70)}}
+    if(e===epoch)say();
+    const next=start+Math.min(300000,f.every*2**Math.min(fails,6)),soon=start+(f.every>60000?20000:1500);
+    while(mode==='live'&&Date.now()<next&&!(epoch!==e&&Date.now()>soon))await new Promise(r=>setTimeout(r,300));
+  }
+}
+function goLive(){mode='live';sim=[];planes.clear();picked=null;$('go').hidden=true;feeds.forEach(f=>{f.count=null;f.err=''});say();live().catch(x=>say('Live data stopped: '+x.message))}
+function say(msg){
+  const s=$('state');s.className=mode;s.replaceChildren();
+  const b=document.createElement('b');b.textContent=mode==='live'?'Live':'Simulated traffic';
+  s.append(b,' '+(msg||(mode==='live'?`planes in range by feed: ${feeds.map(f=>f.name+' '+(f.count??(f.err?`failed (${f.err})`:'checking'))).join(', ')}.`:desktop?.fs?'until you go live.':'in this view. For real flights, open this page in the Claude desktop app on your laptop and install it as an app.')));
+}
+async function wire(){
+  if(!window.claude?.use)return;
+  desktop=await window.claude.use('desktop');if(!desktop)return;
+  const go=$('go');
+  if(desktop.fs){
+    desktop.app.dock.setIcon(icon()).catch(()=>{});
+    desktop.window.getOptions().then(o=>{if(o.applied?.frame===false)document.documentElement.classList.add('float')}).catch(()=>{});
+    $('tFloat').hidden=false;
+    $('tFloat').onclick=()=>desktop.window.setOptions({frame:false,transparent:true,alwaysOnTop:true,hasShadow:false,width:440,height:440,minWidth:240,minHeight:240}).catch(x=>say("Couldn't float the radar: "+x.message));
+    $('dock').onclick=()=>desktop.window.setOptions({width:1240,height:820}).catch(x=>say(x.message));
+    go.textContent='Go live';go.onclick=goLive;
+    if(await desktop.permissions.state('full-access').catch(()=>'')==='granted')goLive();else{go.hidden=false;say()}
+    return;
+  }
+  const st=await desktop.install?.state();
+  if(st==='available'||(st==='installed'&&desktop.install.open)){
+    go.hidden=false;go.textContent=st==='available'?'Install as an app for live flights':'Open the live app';
+    say(st==='available'?'in this view. Install it to see real flights.':'in this view. The installed app shows real flights.');
+    go.onclick=()=>desktop.install[st==='available'?'request':'open']().then(r=>{if(r==='installed'){go.hidden=true;say('here. Open Desk radar from your apps for real flights.')}else if(r==='failed'||r==='unavailable')say("here. The app couldn't be opened; try Install as app in this artifact's menu.")}).catch(x=>say(x.message));
+  }
+}
+
+// ---------- Drawing ----------
+const cv=$('dial'),g=cv.getContext('2d'),base=document.createElement('canvas'),bg=base.getContext('2d');
+let W=0,dpr=1,baseKey='';
+const font=(c,px,w=500)=>{c.font=`${w} ${px}px "Barlow Semi Condensed",Barlow,sans-serif`};
+const hit=(boxes,b)=>boxes.some(o=>b[0]<o[2]&&b[2]>o[0]&&b[1]<o[3]&&b[3]>o[1]);
+let mapBoxes=[];
+function drawBase(){
+  base.width=base.height=cv.width;const c=bg,m=W/2,k=(m-2)/range;
+  c.setTransform(dpr,0,0,dpr,0,0);c.save();
+  c.beginPath();c.arc(m,m,m,0,TAU);c.clip();
+  c.fillStyle='#0a2c30';c.fillRect(0,0,W,W);c.translate(m,m);mapBoxes=[];
+  if(showMap){
+    c.strokeStyle='#3f8f86';c.lineWidth=1.4;c.lineJoin='round';
+    const reach=range/60*1.6+1;
+    for(const l of places.coast){
+      let y=0,x=0,on=false;c.beginPath();
+      for(let i=0;i<l.length;i+=2){
+        x+=l[i];y+=l[i+1];
+        if(Math.abs(y/100-here.lat)<reach&&Math.abs(((x/100-here.lon+540)%360)-180)*Math.cos(here.lat*RAD)<reach){
+          const p=toXY(y/100,x/100);on?c.lineTo(p[0]*k,-p[1]*k):c.moveTo(p[0]*k,-p[1]*k);on=true;
+        }else on=false;
+      }
+      c.stroke();
+    }
+    const near=(la,lo)=>{if(Math.abs(la-here.lat)>range/60+.1)return null;const p=toXY(la,lo);return Math.hypot(...p)<range*.94?[p[0]*k,-p[1]*k]:null};
+    const put=(text,x,y,px,col,dot)=>{
+      font(c,px);const w=c.measureText(text).width,b=[x-5,y-px*.7,x+w+10,y+px*.7];
+      if(hit(mapBoxes,b)||Math.hypot(b[2],Math.max(Math.abs(b[1]),Math.abs(b[3])))>m*.97)return;
+      mapBoxes.push(b);c.fillStyle=col;dot(x,y);c.textBaseline='middle';c.fillText(text,x+7,y);
+    };
+    mapBoxes.push([-24,-14,24,14]);
+    let n=0;
+    for(const[code,,,la,lo]of places.airports){if(n>40)break;const p=near(la,lo);if(p&&code!==here.code&&(range<=100||places.big.has(code))){n++;put(code,p[0],p[1],13,'#8fd3c4',(x,y)=>c.fillRect(x-2.5,y-2.5,5,5))}}
+    n=0;const cap=W<420?10:22;
+    for(const[name,la,lo]of places.cities){if(n>=cap)break;const p=near(la,lo);if(p&&Math.hypot(...p)>30){n++;put(name,p[0],p[1],13,'#7fa9a4',(x,y)=>{c.beginPath();c.arc(x,y,1.8,0,TAU);c.fill()})}}
+  }
+  c.strokeStyle='#7df0cf55';c.lineWidth=1;
+  for(let i=1;i<=4;i++){c.beginPath();c.arc(0,0,(m-2)*i/4,0,TAU);c.stroke()}
+  c.beginPath();c.moveTo(-m,0);c.lineTo(m,0);c.moveTo(0,-m);c.lineTo(0,m);c.stroke();
+  c.beginPath();for(let a=0;a<360;a+=10){const s=Math.sin(a*RAD),o=Math.cos(a*RAD),r=m-(a%30?6:11);c.moveTo(s*r,o*r);c.lineTo(s*m,o*m)}c.strokeStyle='#7df0cfaa';c.stroke();
+  font(c,Math.max(16,W*.03),600);c.textAlign='center';c.textBaseline='middle';
+  const e=m-Math.max(24,W*.042);
+  for(const[t,x,y]of[['N',0,-e],['E',e,0],['S',0,e],['W',-e,0]]){c.fillStyle='#0a2c30';c.beginPath();c.arc(x,y,W*.022+3,0,TAU);c.fill();c.fillStyle='#eafff8';c.fillText(t,x,y)}
+  font(c,13);c.fillStyle='#7df0cf';c.textAlign='left';
+  for(let i=1;i<=3;i++){const v=range*i/4;c.fillText(`${+v.toFixed(1)}${i===3?' NM':''}`,4,-(m-2)*i/4+9)}
+  c.restore();
+}
+function plane(c,x,y,trk,s,col){
+  c.save();c.translate(x,y);c.rotate(trk*RAD);c.scale(s,s);c.fillStyle=col;c.beginPath();
+  c.moveTo(0,-10);c.quadraticCurveTo(1.6,-8,1.6,-4);c.lineTo(10,3);c.lineTo(10,5);c.lineTo(1.6,2.4);c.lineTo(1.2,7);c.lineTo(4,9.4);c.lineTo(4,10.8);c.lineTo(0,9.8);
+  c.lineTo(-4,10.8);c.lineTo(-4,9.4);c.lineTo(-1.2,7);c.lineTo(-1.6,2.4);c.lineTo(-10,5);c.lineTo(-10,3);c.lineTo(-1.6,-4);c.quadraticCurveTo(-1.6,-8,0,-10);c.fill();c.restore();
+}
+const altText=p=>p.ground?'On ground':p.alt?p.alt.toLocaleString('en-US')+' ft':'No altitude';
+let shown=[];
+function draw(now){
+  const key=[W,dpr,here.lat,here.lon,range,showMap,places.airports.length,document.fonts?.status].join();
+  if(key!==baseKey){baseKey=key;drawBase()}
+  const m=W/2,k=(m-2)/range;shown=track(now);
+  g.setTransform(1,0,0,1,0,0);g.drawImage(base,0,0);g.setTransform(dpr,0,0,dpr,0,0);
+  g.save();g.beginPath();g.arc(m,m,m,0,TAU);g.clip();g.translate(m,m);
+  const beam=(now%6000)/6000*360;
+  if(sweep){
+    const a=(beam-90)*RAD,cg=g.createConicGradient(a,0,0);
+    cg.addColorStop(0,'#7df0cf00');cg.addColorStop(.8,'#7df0cf00');cg.addColorStop(1,'#7df0cf80');
+    g.fillStyle=cg;g.beginPath();g.arc(0,0,m,0,TAU);g.fill();
+    g.strokeStyle='#c9fff0';g.lineWidth=1.5;g.beginPath();g.moveTo(0,0);g.lineTo(Math.cos(a)*m,Math.sin(a)*m);g.stroke();
+  }
+  g.fillStyle='#fff';g.beginPath();g.arc(0,0,3.5,0,TAU);g.fill();
+  const sz=Math.max(.8,Math.min(1.25,W/620)),boxes=[];
+  for(const p of shown){
+    const sel=p.hex===picked;
+    if(p.trail.length>1||sel){
+      g.beginPath();p.trail.forEach((t,i)=>{const q=toXY(t[0],t[1]);g[i?'lineTo':'moveTo'](q[0]*k,-q[1]*k)});g.lineTo(p.x*k,-p.y*k);
+      g.strokeStyle=sel?'#ffd84a':'#7df0cf50';g.lineWidth=sel?2:1.2;g.stroke();
+    }
+    let glow=1;
+    if(sweep){const b=(Math.atan2(p.x,p.y)/RAD+360)%360;glow=1-.45*((beam-b+360)%360)/360}
+    g.globalAlpha=sel?1:glow;plane(g,p.x*k,-p.y*k,p.trk,sel?sz*1.35:sz,sel?'#ffd84a':p.ground?'#9db7b2':'#8dffdf');g.globalAlpha=1;
+    boxes.push([p.x*k-9,-p.y*k-9,p.x*k+9,-p.y*k+9]);
+  }
+  const s=shown.find(p=>p.hex===picked);
+  if(s){ // detail tag for the picked aircraft
+    const L=[s.call,[s.type,altText(s)].filter(Boolean).join('  '),`${Math.round(s.gs)} kt  HDG ${String(Math.round(s.trk)%360).padStart(3,'0')}°`];
+    font(g,17,600);let w=g.measureText(L[0]).width;font(g,14);w=Math.max(w,g.measureText(L[1]).width,g.measureText(L[2]).width)+20;
+    const h=66,px=s.x*k,py=-s.y*k,x=px>0?px-w-16:px+16,y=py>0?py-h-8:py+8;
+    g.fillStyle='#061a1df2';g.strokeStyle='#ffd84a';g.lineWidth=1.5;g.beginPath();g.roundRect(x,y,w,h,6);g.fill();g.stroke();
+    g.textBaseline='middle';g.textAlign='left';font(g,17,600);g.fillStyle='#ffd84a';g.fillText(L[0],x+10,y+15);font(g,14);g.fillStyle='#eafff8';g.fillText(L[1],x+10,y+34);g.fillText(L[2],x+10,y+52);
+    boxes.push([x,y,x+w,y+h]);
+  }
+  font(g,13,600);g.textBaseline='middle';g.textAlign='left';let n=0;
+  for(const p of shown){
+    if(n>=(W<420?6:14))break;if(p.hex===picked)continue;
+    const w=g.measureText(p.call).width,x=p.x*k+13,y=-p.y*k,b=[x-3,y-9,x+w+3,y+9];
+    if(hit(boxes,b)||Math.hypot(b[2],y)>m*.96)continue;
+    boxes.push(b);n++;g.fillStyle='#061a1dcc';g.fillRect(b[0],b[1],w+6,18);g.fillStyle='#eafff8';g.fillText(p.call,x,y);
+  }
+  // status pills
+  const pill=(t,x,y,c)=>{font(g,14,600);const w=g.measureText(t).width+20;g.fillStyle='#061a1de6';g.strokeStyle=c;g.lineWidth=1.3;g.beginPath();g.roundRect(x-w/2,y-12,w,24,12);g.fill();g.stroke();g.fillStyle='#fff';g.textAlign='center';g.fillText(t,x,y+.5)};
+  const py=-m*.76,px=Math.max(48,m*.3);
+  pill(mode==='live'?(Date.now()-lastOk<20000?'Live':'Waiting'):'Demo',-px,py,mode==='live'?'#7df0cf':'#ffd84a');
+  pill(new Date(now).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false}),px,py,'#7df0cf');
+  pill(shown.length+' aircraft',0,m*.78,'#7df0cf');
+  g.restore();
+}
+function icon(){
+  const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');
+  x.fillStyle='#5a3521';x.beginPath();x.roundRect(12,12,232,232,52);x.fill();
+  x.fillStyle='#151211';x.beginPath();x.arc(128,128,98,0,TAU);x.fill();x.fillStyle='#0a2c30';x.beginPath();x.arc(128,128,84,0,TAU);x.fill();
+  x.strokeStyle='#7df0cf';x.lineWidth=3;for(const r of[28,56,84]){x.beginPath();x.arc(128,128,r,0,TAU);x.stroke()}
+  x.fillStyle='#7df0cf77';x.beginPath();x.moveTo(128,128);x.arc(128,128,84,-1.6,-.6);x.fill();plane(x,118,142,45,4,'#ffd84a');
+  return c.toDataURL('image/png');
+}
+
+// ---------- Panel ----------
+const rows=Array.from({length:10},()=>{
+  const b=document.createElement('button');b.append(document.createElement('strong'),document.createElement('span'),document.createElement('span'));b.hidden=true;
+  b.onclick=()=>pick(b.dataset.hex);$('list').append(b);return b});
+const facts=['Altitude','Speed','Heading','Climb','Distance','Registration'].map(n=>{
+  const d=document.createElement('div'),t=document.createElement('dt'),v=document.createElement('dd');t.textContent=n;v.textContent='–';d.append(t,v);$('facts').append(d);return v});
+const put=(e,t)=>{if(e.textContent!==t)e.textContent=t};
+function pick(h){picked=picked===h?null:h;panel()}
+function panel(){
+  rows.forEach((b,i)=>{const p=shown[i];b.hidden=!p;if(!p)return;b.dataset.hex=p.hex;b.setAttribute('aria-pressed',p.hex===picked);
+    put(b.children[0],p.call);put(b.children[1],altText(p));put(b.children[2],p.nm.toFixed(1)+' NM')});
+  const p=planes.get(picked);
+  put($('who'),p?p.call:'No aircraft picked');
+  put($('kind'),p?(p.desc||p.type||'Type not reported'):shown.length?'Click a plane on the scope':'No aircraft in range right now. Try a wider range.');
+  const v=p?[altText(p),Math.round(p.gs)+' kt',String(Math.round(p.trk)%360).padStart(3,'0')+'°',p.vs?(p.vs>0?'+':'')+p.vs+' ft/min':'Level',(p.nm??0).toFixed(1)+' NM',p.reg||'–']:Array(6).fill('–');
+  facts.forEach((e,i)=>put(e,v[i]));
+}
+function reset(){epoch++;for(const f of feeds){f.count=null;f.err=''}if(mode==='live')say();planes.clear();sim=[];picked=null;if(mode==='demo')stepSim(0)}
+const same=(a,b)=>a&&b&&a.lat===b.lat&&a.lon===b.lon;
+function homes(){const h=store.get('home',HOME);$('home').hidden=same(h,here);$('keep').hidden=same(h,here);put($('home'),'My place: '+h.name)}
+$('keep').onclick=()=>{store.set('home',here);homes()};
+$('home').onclick=()=>setPlace(store.get('home',HOME));
+function setPlace(p){here=p;put($('place'),p.name);homes();$('q').value='';$('hits').hidden=true;reset()}
+function setRange(r){range=r;store.set('range',r);for(const b of $('ranges').children)b.setAttribute('aria-pressed',+b.textContent===r);if(mode==='demo')reset();else{epoch++;for(const f of feeds)f.count=null;say()}}
+const RANGES=[10,25,50,100,250];
+for(const r of RANGES){const b=document.createElement('button');b.textContent=r;b.style.padding='0';b.onclick=()=>setRange(r);$('ranges').append(b)}
+const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function search(){
+  const q=plain($('q').value.trim()),box=$('hits');box.replaceChildren();if(q.length<2){box.hidden=true;return}
+  const out=[],ll=q.match(/^(-?\d+(?:\.\d+)?)[,\s]+(-?\d+(?:\.\d+)?)$/);
+  if(ll&&Math.abs(ll[1])<=85&&Math.abs(ll[2])<=180)out.push([`${ll[1]}, ${ll[2]}`,{name:`${ll[1]}, ${ll[2]}`,lat:+ll[1],lon:+ll[2]}]);
+  const add=(t,o)=>{if(out.length<7)out.push([t,o])};
+  const air=a=>add(`${a[0]}, ${a[2]}`,{name:a[1]||a[2],code:a[0],lat:a[3],lon:a[4]});
+  places.airports.filter(a=>a[0].toLowerCase()===q).forEach(air);
+  places.cities.filter(c=>plain(c[0]).startsWith(q)).slice(0,3).forEach(c=>add(`${c[0]}, city centre`,{name:c[0],lat:c[1],lon:c[2]}));
+  places.airports.filter(a=>a[0].toLowerCase()!==q&&(plain(a[1]).startsWith(q)||plain(a[2]).includes(q))).sort((a,b)=>places.big.has(b[0])-places.big.has(a[0])).slice(0,6).forEach(air);
+  for(const[t,o]of out){const b=document.createElement('button');b.textContent=t;b.onclick=()=>setPlace(o);box.append(b)}
+  if(!out.length){const p=document.createElement('p');p.textContent='No match. Try an airport code such as BOM.';p.style.padding='12px 14px';box.append(p)}
+  box.hidden=false;
+}
+$('q').oninput=search;
+$('q').onkeydown=e=>{if(e.key==='Enter')$('hits').querySelector('button')?.click();if(e.key==='Escape')$('hits').hidden=true};
+document.addEventListener('pointerdown',e=>{if(!$('find').contains(e.target))$('hits').hidden=true});
+const toggle=(id,get,set)=>{const b=$(id);b.setAttribute('aria-pressed',get());b.onclick=()=>{set(!get());b.setAttribute('aria-pressed',get())}};
+toggle('tMap',()=>showMap,v=>{showMap=v;store.set('map',v)});toggle('tSweep',()=>sweep,v=>{sweep=v;store.set('sweep',v)});
+$('tFull').onclick=()=>(document.fullscreenElement?document.exitFullscreen():$('desk').requestFullscreen()).catch(()=>say('Full screen is not available in this view.'));
+if(!document.fullscreenEnabled)$('tFull').hidden=true;
+cv.onclick=e=>{
+  const r=cv.getBoundingClientRect(),x=e.clientX-r.left-W/2,y=e.clientY-r.top-W/2,k=(W/2-2)/range;let best=null,bd=26;
+  for(const p of shown){const d=Math.hypot(p.x*k-x,-p.y*k-y);if(d<bd){bd=d;best=p}}
+  picked=best?best.hex:null;panel();
+};
+let wheelAt=0;
+cv.addEventListener('wheel',e=>{e.preventDefault();if(Date.now()-wheelAt<350)return;wheelAt=Date.now();setRange(RANGES[Math.max(0,Math.min(4,RANGES.indexOf(range)+Math.sign(e.deltaY)))])},{passive:false});
+
+// ---------- Start ----------
+const sizer=new ResizeObserver(()=>{const w=cv.clientWidth;if(!w)return;dpr=Math.min(2,devicePixelRatio||1);W=w;cv.width=cv.height=Math.round(w*dpr)});sizer.observe(cv);
+if(!RANGES.includes(range))range=50;
+put($('place'),here.name);homes();setRange(range);say();reset();
+picked=mode==='demo'?sim[2]?.hex:null;
+let last=Date.now(),lastPanel=0,lastDraw=0;
+setInterval(()=>{const n=Date.now(),dt=Math.min(5,(n-last)/1000);last=n;if(mode==='demo')stepSim(dt)},1000);
+function frame(){const n=Date.now();if(W&&n-lastDraw>30){lastDraw=n;draw(n);if(n-lastPanel>1000){lastPanel=n;panel()}}requestAnimationFrame(frame)}
+places.big=new Set();
+requestAnimationFrame(frame);
+fetch('places.json').then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{j.big=new Set(j.airports.filter(a=>/international/i.test(a[2])).map(a=>a[0]));j.airports.sort((a,b)=>j.big.has(b[0])-j.big.has(a[0]));places=j}).catch(()=>say('and the map names could not load. Reload to try again.'));
+wire().catch(x=>console.error(x));
+}
+</script>
+</body>
+</html>
