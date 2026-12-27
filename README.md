@@ -2,7 +2,7 @@
 
 Live aircraft around you on a round radar, in two versions:
 
-- **Kindle**: a KOReader plugin for a jailbroken Kindle. Works by itself over Wi-Fi.
+- **Kindle**: a plugin for [KOReader](https://koreader.rocks), which you must install first on a jailbroken Kindle.
 - **Desktop**: a radar page that runs as an installed Claude desktop app.
 
 | Kindle | Desktop |
@@ -15,18 +15,29 @@ The flights in both pictures are made up.
 
 ## Kindle
 
-You need:
+> **Install KOReader first.** Desk radar is a plugin that runs inside KOReader. It does nothing on a Kindle that doesn't have KOReader.
 
-- a jailbroken Kindle (whether yours can be jailbroken depends on its model and firmware)
-- [KOReader](https://koreader.rocks)
-- a touchscreen, to pick a place
-- Wi-Fi
+You need a jailbroken Kindle with a touchscreen, and Wi-Fi. Whether yours can be jailbroken depends on its model and firmware. It has been tried on one Kindle so far. Other models, and other e-readers that run KOReader, may work but are untested.
 
-It has been tried on one Kindle so far. Other models, and other e-readers that run KOReader, may work but are untested.
+### Step 1: Install KOReader
 
-1. Copy `kindle/deskradar.koplugin` into `koreader/plugins` on the Kindle.
-2. Turn on Wi-Fi and restart KOReader.
-3. Open the tools menu, then **More tools > Desk radar**.
+1. Jailbreak the Kindle, if it isn't already. This project doesn't cover that.
+2. Install KOReader by following its [Kindle guide](https://github.com/koreader/koreader/wiki/Installation-on-Kindle-devices).
+3. Open KOReader once to check that it works, then quit it.
+
+### Step 2: Install Desk radar
+
+1. On this page, choose **Code > Download ZIP** and unzip it.
+2. Connect the Kindle to your computer by USB.
+3. Copy the whole `kindle/deskradar.koplugin` folder into `koreader/plugins` on the Kindle. You should end up with `koreader/plugins/deskradar.koplugin/main.lua`.
+4. Eject the Kindle, turn on Wi-Fi and open KOReader.
+5. Open the tools menu, then **More tools > Desk radar**.
+
+If there is no `koreader` folder on the Kindle, KOReader isn't installed yet. Go back to step 1.
+
+To remove Desk radar, delete the `deskradar.koplugin` folder.
+
+### Using it
 
 It starts on Delhi at 25 nautical miles and updates every 60 seconds.
 
