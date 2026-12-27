@@ -36,6 +36,7 @@ local RadarView = InputContainer:extend{
 function RadarView:init()
     self.dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
     self.planes, self.round, self.paints, self.buttons = {}, 0, 0, {}
+    for _, f in ipairs(Feeds.list) do f.wait = 0 end
     self.status = "Contacting the flight feeds"
     if Device:hasKeys() then
         self.key_events.Close = { { Device.input.group.Back } }
@@ -141,6 +142,7 @@ function RadarView:onZoomIn() return self:zoom(-1) end
 
 function RadarView:moved() -- after a new place is chosen
     self.planes, self.round = {}, 0
+    for _, f in ipairs(Feeds.list) do f.wait = 0 end
     self.status = "Contacting the flight feeds"
     self:refresh("full")
     self:restart()
@@ -362,7 +364,7 @@ function RadarView:paintTo(bb, x, y)
     local when = self.updated and os.date("%H:%M", self.updated) or nil
     local note = #list > 0 and self.status or (when and "Updated " .. when .. ", then every " .. self.conf.every .. " seconds" or "")
     text(bb, note, colX + m, bottom - foot * 0.72, 13, { color = DARK, max = colW - 2 * m })
-    text(bb, Feeds:summary(), colX + m, bottom - foot * 0.3, 12, { color = DARK, max = colW - 2 * m })
+    text(bb, wide and Feeds:summary() or Feeds:summary() .. "   " .. Feeds.credit, colX + m, bottom - foot * 0.3, 12, { color = DARK, max = colW - 2 * m })
 
     -- Buttons
     self.buttons = {}

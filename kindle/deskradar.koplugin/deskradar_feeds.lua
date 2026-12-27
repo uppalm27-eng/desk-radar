@@ -10,14 +10,14 @@ local rapidjson = require("rapidjson")
 local socket = require("socket")
 local socketutil = require("socketutil")
 
+-- Only feeds whose published terms allow a free, personal, non-commercial app like this one.
+-- Read a feed's terms before adding it. "every" = ask on every nth update: adsb.lol allows 500 requests a day.
 local Feeds = {
-    -- "every" = ask on every nth update. OpenSky allows few requests a day, so it is asked less often.
     list = {
-        { name = "adsb.fi", every = 1, url = "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/%d" },
-        { name = "adsb.lol", every = 1, url = "https://api.adsb.lol/v2/lat/%.4f/lon/%.4f/dist/%d" },
-        { name = "airplanes.live", every = 1, url = "https://api.airplanes.live/v2/point/%.4f/%.4f/%d" },
-        { name = "OpenSky", every = 4, opensky = true },
+        { name = "adsb.fi", every = 1, ttl = 150, url = "https://opendata.adsb.fi/api/v3/lat/%.4f/lon/%.4f/dist/%d" },
+        { name = "adsb.lol", every = 4, ttl = 300, url = "https://api.adsb.lol/v2/lat/%.4f/lon/%.4f/dist/%d" },
     },
+    credit = "Data: adsb.fi and adsb.lol (ODbL 1.0)",
 }
 
 local function num(v) return type(v) == "number" and v or nil end
@@ -42,8 +42,7 @@ local function get(url)
     return data
 end
 
--- readsb-style answers: adsb.fi, adsb.lol, airplanes.live
-local function readAdsb(data, now)
+local function readAdsb(data, now, ttl)
     local list = {}
     local src = type(data.ac) == "table" and data.ac or type(data.aircraft) == "table" and data.aircraft or {}
     for _, a in ipairs(src) do
@@ -54,26 +53,7 @@ local function readAdsb(data, now)
                 hex = a.hex:lower(), call = call ~= "" and call or reg ~= "" and reg or a.hex, kind = str(a.t),
                 lat = a.lat, lon = a.lon, ground = a.alt_baro == "ground",
                 alt = num(a.alt_baro) or num(a.alt_geom), gs = num(a.gs) or 0, trk = num(a.track) or num(a.true_heading) or 0,
-                vs = num(a.baro_rate) or num(a.geom_rate) or 0, at = now - (num(a.seen_pos) or 0), ttl = 150,
-            }
-        end
-    end
-    return list
-end
-
-local function readOpenSky(data, now)
-    local list = {}
-    if type(data.states) ~= "table" then return list end
-    local server = num(data.time) or now -- the Kindle's own clock may be wrong
-    for _, s in ipairs(data.states) do
-        if num(s[6]) and num(s[7]) and type(s[1]) == "string" then
-            local alt = num(s[8]) or num(s[14])
-            local call = str(s[2])
-            list[#list + 1] = {
-                hex = s[1]:lower(), call = call ~= "" and call or s[1], kind = "",
-                lat = s[7], lon = s[6], ground = s[9] == true,
-                alt = alt and math.floor(alt * 3.28084 / 25 + 0.5) * 25, gs = (num(s[10]) or 0) * 1.94384, trk = num(s[11]) or 0,
-                vs = math.floor((num(s[12]) or 0) * 196.85 + 0.5), at = now - math.max(0, server - (num(s[4]) or server)), ttl = 330,
+                vs = num(a.baro_rate) or num(a.geom_rate) or 0, at = now - (num(a.seen_pos) or 0), ttl = ttl,
             }
         end
     end
@@ -84,23 +64,17 @@ end
 function Feeds:update(planes, lat, lon, range, round)
     local any = false
     for _, f in ipairs(self.list) do
-        if round % f.every == 0 then
-            local url
-            local dist = math.min(250, math.ceil(range * 1.15))
-            if f.opensky then
-                local dy = dist / 60
-                local dx = dy / math.max(0.1, math.cos(math.rad(lat)))
-                url = string.format("https://opensky-network.org/api/states/all?lamin=%.3f&lomin=%.3f&lamax=%.3f&lomax=%.3f",
-                    lat - dy, lon - dx, lat + dy, lon + dx)
-            else
-                url = string.format(f.url, lat, lon, dist)
-            end
+        if round % f.every == 0 and round >= (f.wait or 0) then
+            local url = string.format(f.url, lat, lon, math.min(250, math.ceil(range * 1.15)))
             local data, err = get(url)
             local now = os.time()
             f.count, f.err = nil, err
+            -- Leave a feed alone for longer each time it refuses or fails.
+            f.fails = data and 0 or (f.fails or 0) + 1
+            f.wait = round + (err == "429" and 30 or f.fails > 1 and math.min(30, 2 ^ f.fails) or 0)
             if data then
                 any = true
-                local list = f.opensky and readOpenSky(data, now) or readAdsb(data, now)
+                local list = readAdsb(data, now, f.ttl)
                 f.count = #list
                 for _, p in ipairs(list) do
                     local old = planes[p.hex]

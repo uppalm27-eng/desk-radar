@@ -76,11 +76,22 @@ Use a town instead of your exact coordinates to share less. Your place and setti
 
 ## Flight data
 
-No API keys are needed. Positions come from [adsb.fi](https://adsb.fi), [adsb.lol](https://adsb.lol), [airplanes.live](https://airplanes.live) and [OpenSky Network](https://opensky-network.org), and are merged by aircraft address. OpenSky is asked less often because it limits daily requests.
+No API keys are needed. Positions come from two volunteer networks:
 
-These are volunteer networks, so coverage varies. Check each one's terms: adsb.fi, for example, allows personal, non-commercial use only. Not for navigation.
+| Feed | Terms, as read in December 2026 | How often it is asked |
+|---|---|---|
+| [adsb.fi](https://adsb.fi) | [Personal, non-commercial use only](https://github.com/adsbfi/opendata). Must be credited. At most 1 request a second. | Kindle: every 60 seconds. Desktop: every 10 seconds. |
+| [adsb.lol](https://www.adsb.lol) | [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). At most [500 requests a day](https://www.adsb.lol/docs/open-data/api) without a key. | Every 4 minutes. |
 
-Places come from [airportsdata](https://github.com/mborsetti/airportsdata) and [GeoNames](https://www.geonames.org) (CC BY 4.0). Coastlines come from [Natural Earth](https://www.naturalearthdata.com).
+Source: adsb.lol, available under the Open Database License (ODbL) 1.0.
+
+This project does not host, store or resell flight data. Each copy asks the feeds directly, so each user is responsible for following the feeds' current terms, including at work or in a product. Coverage varies. Not for navigation.
+
+**Please do not add these feeds without permission:** OpenSky Network requires a written licence for live products, even non-profit ones, and airplanes.live no longer offers free public access.
+
+Places come from [airportsdata](https://github.com/mborsetti/airportsdata) (MIT) and [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), shortened and reformatted). Coastlines come from [Natural Earth](https://www.naturalearthdata.com) (public domain) through [world-atlas](https://github.com/topojson/world-atlas) (ISC). See [THIRD_PARTY.md](THIRD_PARTY.md).
+
+If you run one of these services and want something changed, please open an issue.
 
 ## Licence
 

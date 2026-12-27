@@ -109,7 +109,7 @@ dt{color:var(--soft);font-size:14px}dd{margin:0;font-weight:600;font-variant-num
     <dl id="facts"></dl>
   </section>
   <section><h2>Closest</h2><div id="list"></div></section>
-  <small>Live positions from volunteer receivers: <a href="https://adsb.lol">adsb.lol</a>, <a href="https://adsb.fi">adsb.fi</a>, <a href="https://airplanes.live">airplanes.live</a> and <a href="https://opensky-network.org">OpenSky</a>, for personal use. Not for navigation.</small>
+  <small>Live positions: <a href="https://adsb.fi">adsb.fi</a>, for personal, non-commercial use, and <a href="https://www.adsb.lol">adsb.lol</a>, under the <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database License 1.0</a>. Not for navigation.</small>
 </aside>
 </main>
 <script>
@@ -182,15 +182,11 @@ function stepSim(dt){
 }
 
 // ---------- Live traffic (only inside the installed desktop app) ----------
-const box=(a,b,r)=>{const y=r/60,x=y/Math.max(.1,Math.cos(a*RAD));return[a-y,b-x,a+y,b+x].map(v=>v.toFixed(3))};
-const num=v=>typeof v==='number'?v:0;
-const openSky=j=>(j.states||[]).filter(s=>s[3]).map(s=>({hex:s[0],flight:s[1],lat:s[6],lon:s[5],alt_baro:s[8]?'ground':Math.round(num(s[7]??s[13])*3.28084/25)*25,gs:num(s[9])*1.94384,track:num(s[10]),baro_rate:Math.round(num(s[11])*196.85/64)*64,seen_pos:Math.max(0,Date.now()/1000-s[3]),ttl:150000}));
-// Every feed is asked separately and the answers are merged by aircraft address. OpenSky allows few requests a day, so it is asked less often.
+// Only feeds whose published terms allow a free, personal, non-commercial app like this one. Read a feed's terms before adding it.
+// adsb.fi allows one request a second. adsb.lol allows 500 a day, so it is asked every four minutes.
 const feeds=[
-  {name:'adsb.lol',every:5000,url:(a,b,r)=>`https://api.adsb.lol/v2/lat/${a}/lon/${b}/dist/${r}`},
-  {name:'adsb.fi',every:5000,url:(a,b,r)=>`https://opendata.adsb.fi/api/v3/lat/${a}/lon/${b}/dist/${r}`},
-  {name:'airplanes.live',every:6000,url:(a,b,r)=>`https://api.airplanes.live/v2/point/${a}/${b}/${r}`},
-  {name:'OpenSky',every:90000,url:(a,b,r)=>{const[s,w,n,e]=box(+a,+b,r);return`https://opensky-network.org/api/states/all?lamin=${s}&lomin=${w}&lamax=${n}&lomax=${e}`},read:openSky}];
+  {name:'adsb.fi',every:10000,ttl:45000,url:(a,b,r)=>`https://opendata.adsb.fi/api/v3/lat/${a}/lon/${b}/dist/${r}`},
+  {name:'adsb.lol',every:240000,ttl:300000,url:(a,b,r)=>`https://api.adsb.lol/v2/lat/${a}/lon/${b}/dist/${r}`}];
 function curl(prog,url){
   return new Promise((ok,no)=>{
     let out='',err='';
@@ -217,10 +213,10 @@ async function poll(f,prog){
     const e=epoch,start=Date.now();
     try{
       const j=await curl(prog,f.url(here.lat.toFixed(4),here.lon.toFixed(4),Math.min(250,Math.ceil(range*1.1))));
-      if(e===epoch){const ac=f.read?f.read(j):j.ac||j.aircraft||[];ingest(ac);f.count=ac.filter(a=>Number.isFinite(a.lat)&&Number.isFinite(a.lon)&&Math.hypot(...toXY(a.lat,a.lon))<=range).length;f.err='';fails=0;lastOk=Date.now()}
+      if(e===epoch){const ac=(j.ac||j.aircraft||[]).map(a=>({...a,ttl:f.ttl}));ingest(ac);f.count=ac.filter(a=>Number.isFinite(a.lat)&&Number.isFinite(a.lon)&&Math.hypot(...toXY(a.lat,a.lon))<=range).length;f.err='';fails=0;lastOk=Date.now()}
     }catch(x){fails++;if(e===epoch){f.count=null;f.err=x.message.slice(0,70)}}
     if(e===epoch)say();
-    const next=start+Math.min(300000,f.every*2**Math.min(fails,6)),soon=start+(f.every>60000?20000:1500);
+    const next=start+(/ 429$/.test(f.err)?1800000:Math.max(f.every,Math.min(300000,f.every*2**Math.min(fails,6)))),soon=start+(f.every>60000?20000:1500);
     while(mode==='live'&&Date.now()<next&&!(epoch!==e&&Date.now()>soon))await new Promise(r=>setTimeout(r,300));
   }
 }

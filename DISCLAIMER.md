@@ -2,7 +2,7 @@
 
 Desk radar is a hobby project, shared for **personal, educational and experimental use**.
 
-**Not intended for commercial use.** The author does not offer, support or recommend it for commercial use. The flight feeds it relies on have their own terms. adsb.fi, for example, allows personal, non-commercial use only. The licence of this code gives you no rights to their data. Anyone who uses the software is responsible for following the terms of each feed.
+**Not intended for commercial use.** The author does not offer, support or recommend it for commercial use. The flight feeds it relies on have their own terms. adsb.fi allows personal, non-commercial use only, and adsb.lol's data is under the Open Database License 1.0. The licence of this code gives you no rights to their data. Anyone who uses the software is responsible for following the terms of each feed.
 
 **Not for navigation or safety.** Never use it for flying, air traffic control, collision avoidance, emergency response, or any decision where a mistake could cause harm. Positions can be late, wrong or missing, and many aircraft do not appear at all.
 
