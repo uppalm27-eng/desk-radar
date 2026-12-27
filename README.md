@@ -32,7 +32,7 @@ Keep the Kindle on a charger, because the radar stops it from sleeping. It may i
 | `deskradar_feeds.lua` | Fetches and merges the flight feeds |
 | `deskradar_places.lua` | Airports and towns |
 
-Status: tested with KOReader's graphics code and made-up feed answers. Not yet confirmed on a real Kindle.
+Status: working on a jailbroken Kindle with KOReader.
 
 ## Desktop
 
